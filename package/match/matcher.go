@@ -36,14 +36,14 @@ func (mm *MatchMaker) canMatch(user1, user2 string) bool {
 		}
 	}
 
-	recentList2 := mm.recentPartners[user2]  
-    for _, recentUserId := range recentList2 {
-        if recentUserId == user1 {
-            return false
-        }
-    }
-    
-    return true
+	recentList2 := mm.recentPartners[user2]
+	for _, recentUserId := range recentList2 {
+		if recentUserId == user1 {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (mm *MatchMaker) addRecentPartner(user1, user2 string) {
@@ -52,26 +52,44 @@ func (mm *MatchMaker) addRecentPartner(user1, user2 string) {
 	if len(mm.recentPartners[user1]) > recentUserCount {
 		mm.recentPartners[user1] = mm.recentPartners[user1][1:]
 	}
-	
+
 	mm.recentPartners[user2] = append(mm.recentPartners[user2], user1)
-    if len(mm.recentPartners[user2]) > recentUserCount {
-        mm.recentPartners[user2] = mm.recentPartners[user2][1:]
-    }
+	if len(mm.recentPartners[user2]) > recentUserCount {
+		mm.recentPartners[user2] = mm.recentPartners[user2][1:]
+	}
 }
 
 func (mm *MatchMaker) FindMatch(user User) *User {
 	mm.mutex.Lock()
 	defer mm.mutex.Unlock()
 
-	if len(mm.waitingQueue) > 0 {
-		partner := mm.waitingQueue[0]
-		mm.waitingQueue = mm.waitingQueue[1:]
+	// if len(mm.waitingQueue) > 0 {
+	// 	partner := mm.waitingQueue[0]
+	// 	mm.waitingQueue = mm.waitingQueue[1:]
 
-		mm.activePairs[user.ID] = partner
-		mm.activePairs[partner.ID] = user
+	// 	mm.activePairs[user.ID] = partner
+	// 	mm.activePairs[partner.ID] = user
 
-		fmt.Printf("Matched %s with %s \n", user.Username, partner.Username)
-		return &partner
+	// 	fmt.Printf("Matched %s with %s \n", user.Username, partner.Username)
+	// 	return &partner
+	// }
+
+	for i, potentialPartner := range mm.waitingQueue {
+
+		isMatchPossible := mm.canMatch(user.ID, potentialPartner.ID)
+
+		if isMatchPossible {
+
+			// Remove the user from waiting queue
+			mm.waitingQueue = append(mm.waitingQueue[:i], mm.waitingQueue[i+1:]...)
+
+			// Add those users in active pairs
+			mm.activePairs[user.ID] = potentialPartner
+			mm.activePairs[potentialPartner.ID] = user
+
+			fmt.Printf("Matched %s with %s\n", user.Username, potentialPartner.Username)
+			return &potentialPartner
+		}
 	}
 
 	mm.waitingQueue = append(mm.waitingQueue, user)
@@ -110,6 +128,8 @@ func (mm *MatchMaker) FindNewChat(user User) {
 		return
 	}
 
+	mm.addRecentPartner(user.ID, partner.ID)
+	
 	delete(mm.activePairs, user.ID)
 	delete(mm.activePairs, partner.ID)
 
