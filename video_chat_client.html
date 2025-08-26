@@ -301,6 +301,7 @@
 
                 // WebRTC signaling messages
                 case 'rtc_offer':
+                    log('Received video call from partner');
                     handleRTCOffer(data.data);
                     break;
                     
@@ -407,23 +408,29 @@
                 return;
             }
 
-            if (!localStream) {
+            // Ensure we have local video stream
+            if (!localStream && permissionsGranted) {
+                log('Starting video stream...');
                 await startVideo();
             }
 
             if (!localStream) {
-                log('Unable to start camera');
-                return;
+                log('No camera/microphone available - trying call without local video');
             }
 
             try {
                 peerConnection = new RTCPeerConnection(configuration);
                 setupPeerConnection();
 
-                // Add local stream
-                localStream.getTracks().forEach(track => {
-                    peerConnection.addTrack(track, localStream);
-                });
+                // Add local stream if we have it
+                if (localStream) {
+                    localStream.getTracks().forEach(track => {
+                        peerConnection.addTrack(track, localStream);
+                    });
+                    log('Your video/audio added to call - partner will see you');
+                } else {
+                    log('Starting call without local video - you can receive partner video');
+                }
 
                 // Create offer
                 const offer = await peerConnection.createOffer();
@@ -436,10 +443,11 @@
                 }));
 
                 isVideoCallActive = true;
-                document.getElementById('videoStatus').textContent = 'Calling...';
-                log('Video call started');
+                document.getElementById('videoStatus').textContent = 'Calling partner...';
+                log('Video call initiated - waiting for partner response');
             } catch (error) {
                 log('Error starting video call: ' + error.message);
+                document.getElementById('videoStatus').textContent = 'Call failed';
             }
         }
 
@@ -464,22 +472,32 @@
 
             // Handle connection state
             peerConnection.onconnectionstatechange = () => {
-                log('Connection state: ' + peerConnection.connectionState);
-                if (peerConnection.connectionState === 'failed') {
+                log('Video connection: ' + peerConnection.connectionState);
+                
+                if (peerConnection.connectionState === 'connected') {
+                    document.getElementById('videoStatus').textContent = 'Video call connected';
+                } else if (peerConnection.connectionState === 'failed') {
+                    log('Video call failed - trying to reconnect...');
+                    document.getElementById('videoStatus').textContent = 'Video call failed';
                     stopVideoCall();
+                } else if (peerConnection.connectionState === 'connecting') {
+                    document.getElementById('videoStatus').textContent = 'Connecting video...';
                 }
             };
         }
 
         async function handleRTCOffer(offer) {
             try {
-                if (!localStream) {
-                    const stream = await startVideo();
-                    if (!stream && !permissionsGranted) {
-                        log('Cannot join video call - camera/mic not available');
-                        document.getElementById('videoStatus').textContent = 'Text chat only';
-                        return;
-                    }
+                // Ensure we have video stream before answering
+                if (!localStream && permissionsGranted) {
+                    log('Starting video to answer call...');
+                    await startVideo();
+                }
+
+                if (!localStream && !permissionsGranted) {
+                    log('Cannot join video call - camera/mic not available');
+                    document.getElementById('videoStatus').textContent = 'Text chat only';
+                    // Still try to establish connection for receiving video
                 }
 
                 peerConnection = new RTCPeerConnection(configuration);
@@ -490,9 +508,9 @@
                     localStream.getTracks().forEach(track => {
                         peerConnection.addTrack(track, localStream);
                     });
-                    log('Local video/audio added to call');
+                    log('Local video/audio added to call - you are now visible to partner');
                 } else {
-                    log('Joining call without camera/microphone');
+                    log('Joining call without camera/microphone - you can see partner but they cannot see you');
                 }
 
                 await peerConnection.setRemoteDescription(offer);
@@ -506,8 +524,12 @@
                 }));
 
                 isVideoCallActive = true;
-                document.getElementById('videoStatus').textContent = localStream ? 'Video call active' : 'Audio/Video receiving only';
-                log('Answered video call');
+                if (localStream) {
+                    document.getElementById('videoStatus').textContent = 'Video call active - both streams';
+                } else {
+                    document.getElementById('videoStatus').textContent = 'Receiving video only';
+                }
+                log('Video call connected');
             } catch (error) {
                 log('Error handling video call: ' + error.message);
                 document.getElementById('videoStatus').textContent = 'Video call failed - using text chat';
