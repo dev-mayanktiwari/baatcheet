@@ -93,6 +93,17 @@
         <button class="secondary-btn" onclick="disconnect()">Disconnect</button>
         <button class="success-btn" onclick="findMatch()">Find Match</button>
         <button class="danger-btn" onclick="nextChat()">Next Chat</button>
+        
+        <div id="permissionStatus" class="status" style="margin-top: 10px;">
+            Camera/Mic: Not requested
+        </div>
+        
+        <div style="margin-top: 10px;">
+            <label>
+                <input type="checkbox" id="autoVideoToggle" checked> 
+                Auto-start video when matched
+            </label>
+        </div>
     </div>
 
     <div class="container">
@@ -135,6 +146,8 @@
         let remoteStream = null;
         let peerConnection = null;
         let isVideoCallActive = false;
+        let permissionsGranted = false;
+        let autoStartVideo = true;
         
         // STUN servers for NAT traversal
         const configuration = {
@@ -150,10 +163,61 @@
             statusEl.className = 'status ' + className;
         }
 
+        function updatePermissionStatus(status, className = '') {
+            const permissionEl = document.getElementById('permissionStatus');
+            permissionEl.textContent = 'Camera/Mic: ' + status;
+            permissionEl.className = 'status ' + className;
+        }
+
         function log(message) {
             const messages = document.getElementById('messages');
             messages.innerHTML += '<div>' + new Date().toLocaleTimeString() + ': ' + message + '</div>';
             messages.scrollTop = messages.scrollHeight;
+        }
+
+        // Permission and media functions
+        async function requestMediaPermissions() {
+            try {
+                updatePermissionStatus('Requesting...', 'waiting');
+                
+                // First check if permissions are already granted
+                const permissions = await Promise.all([
+                    navigator.permissions.query({name: 'camera'}),
+                    navigator.permissions.query({name: 'microphone'})
+                ]);
+
+                if (permissions[0].state === 'granted' && permissions[1].state === 'granted') {
+                    await startVideo();
+                    return true;
+                }
+
+                // Request permissions by trying to get media
+                localStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: true, 
+                    audio: true 
+                });
+                
+                document.getElementById('localVideo').srcObject = localStream;
+                permissionsGranted = true;
+                updatePermissionStatus('Granted ✓', 'connected');
+                log('Camera and microphone permissions granted');
+                return true;
+                
+            } catch (error) {
+                permissionsGranted = false;
+                updatePermissionStatus('Denied ✗', 'status');
+                log('Camera/microphone access denied: ' + error.message);
+                
+                // Show helpful message based on error
+                if (error.name === 'NotAllowedError') {
+                    log('Please allow camera and microphone access in your browser settings');
+                } else if (error.name === 'NotFoundError') {
+                    log('No camera or microphone found on this device');
+                } else {
+                    log('Error accessing media devices: ' + error.name);
+                }
+                return false;
+            }
         }
 
         // WebSocket functions
@@ -161,6 +225,9 @@
             if (ws) {
                 ws.close();
             }
+            
+            // Request permissions when connecting
+            requestMediaPermissions();
             
             // Auto-detect if we're on localhost or ngrok
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -201,6 +268,19 @@
                     matched = true;
                     updateStatus('Matched with ' + data.data.partner.Username, 'matched');
                     log('Match found! Partner: ' + data.data.partner.Username);
+                    
+                    // Auto-start video call if enabled and permissions are granted
+                    const autoVideoEnabled = document.getElementById('autoVideoToggle').checked;
+                    if (permissionsGranted && autoVideoEnabled) {
+                        setTimeout(() => {
+                            log('Auto-starting video call...');
+                            startVideoCall();
+                        }, 1000); // Small delay to ensure both users are ready
+                    } else if (!permissionsGranted) {
+                        log('Camera/mic not available - text chat only');
+                    } else if (!autoVideoEnabled) {
+                        log('Auto-video disabled - click "Start Video Call" to begin video chat');
+                    }
                     break;
                     
                 case 'waiting':
@@ -289,14 +369,25 @@
         // Video functions
         async function startVideo() {
             try {
+                if (localStream) {
+                    document.getElementById('localVideo').srcObject = localStream;
+                    return localStream;
+                }
+
                 localStream = await navigator.mediaDevices.getUserMedia({ 
                     video: true, 
                     audio: true 
                 });
                 document.getElementById('localVideo').srcObject = localStream;
+                permissionsGranted = true;
+                updatePermissionStatus('Active ✓', 'connected');
                 log('Camera started');
+                return localStream;
             } catch (error) {
+                permissionsGranted = false;
+                updatePermissionStatus('Error ✗', 'status');
                 log('Error starting camera: ' + error.message);
+                return null;
             }
         }
 
@@ -383,17 +474,25 @@
         async function handleRTCOffer(offer) {
             try {
                 if (!localStream) {
-                    await startVideo();
+                    const stream = await startVideo();
+                    if (!stream && !permissionsGranted) {
+                        log('Cannot join video call - camera/mic not available');
+                        document.getElementById('videoStatus').textContent = 'Text chat only';
+                        return;
+                    }
                 }
 
                 peerConnection = new RTCPeerConnection(configuration);
                 setupPeerConnection();
 
-                // Add local stream
+                // Add local stream if available
                 if (localStream) {
                     localStream.getTracks().forEach(track => {
                         peerConnection.addTrack(track, localStream);
                     });
+                    log('Local video/audio added to call');
+                } else {
+                    log('Joining call without camera/microphone');
                 }
 
                 await peerConnection.setRemoteDescription(offer);
@@ -407,10 +506,11 @@
                 }));
 
                 isVideoCallActive = true;
-                document.getElementById('videoStatus').textContent = 'Video call active';
+                document.getElementById('videoStatus').textContent = localStream ? 'Video call active' : 'Audio/Video receiving only';
                 log('Answered video call');
             } catch (error) {
-                log('Error handling offer: ' + error.message);
+                log('Error handling video call: ' + error.message);
+                document.getElementById('videoStatus').textContent = 'Video call failed - using text chat';
             }
         }
 
@@ -454,6 +554,12 @@
             if (e.key === 'Enter') {
                 sendMessage();
             }
+        });
+
+        // Initialize on page load
+        window.addEventListener('load', function() {
+            log('Page loaded - Click Connect and allow camera/microphone access');
+            updatePermissionStatus('Click Connect to start', 'waiting');
         });
 
         // Cleanup on page unload
