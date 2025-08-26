@@ -28,6 +28,11 @@ func NewMatchMaker() *MatchMaker {
 }
 
 func (mm *MatchMaker) canMatch(user1, user2 string) bool {
+	// Users cannot match with themselves
+	if user1 == user2 {
+		return false
+	}
+
 	recentList := mm.recentPartners[user1]
 
 	for _, recentUserId := range recentList {
@@ -101,8 +106,17 @@ func (mm *MatchMaker) Disconnect(user User) {
 	mm.mutex.Lock()
 	defer mm.mutex.Unlock()
 
-	partner, exists := mm.activePairs[user.ID]
+	// Remove from waiting queue if user is there
+	for i, waitingUser := range mm.waitingQueue {
+		if waitingUser.ID == user.ID {
+			mm.waitingQueue = append(mm.waitingQueue[:i], mm.waitingQueue[i+1:]...)
+			fmt.Printf("Removed %s from waiting queue\n", user.Username)
+			return
+		}
+	}
 
+	// Check if user is in an active chat
+	partner, exists := mm.activePairs[user.ID]
 	if !exists {
 		fmt.Printf("User %s was not in any chat\n", user.Username)
 		return
@@ -139,4 +153,16 @@ func (mm *MatchMaker) FindNewChat(user User) {
 	mm.waitingQueue = append(mm.waitingQueue, partner)
 
 	fmt.Printf("Added %s and %s again in waiting queue \n", user.ID, partner.ID)
+}
+
+func (mm *MatchMaker) GetPartner(user User) *User {
+	mm.mutex.RLock()
+	defer mm.mutex.RUnlock()
+
+	partner, exists := mm.activePairs[user.ID]
+	if !exists {
+		return nil
+	}
+
+	return &partner
 }
