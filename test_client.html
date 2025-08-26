@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Omegle Clone Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; }
+        .container { margin: 20px 0; }
+        button { padding: 10px; margin: 5px; }
+        #messages { border: 1px solid #ccc; height: 300px; overflow-y: scroll; padding: 10px; }
+        input[type="text"] { width: 300px; padding: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Omegle Clone Test Client</h1>
+    
+    <div class="container">
+        <input type="text" id="username" placeholder="Enter username" value="User1">
+        <button onclick="connect()">Connect</button>
+        <button onclick="disconnect()">Disconnect</button>
+        <button onclick="findMatch()">Find Match</button>
+        <button onclick="nextChat()">Next Chat</button>
+    </div>
+
+    <div class="container">
+        <input type="text" id="messageInput" placeholder="Type message...">
+        <button onclick="sendMessage()">Send Message</button>
+    </div>
+
+    <div id="messages"></div>
+
+    <script>
+        let ws = null;
+        let connected = false;
+
+        function log(message) {
+            const messages = document.getElementById('messages');
+            messages.innerHTML += '<div>' + new Date().toLocaleTimeString() + ': ' + message + '</div>';
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function connect() {
+            if (ws) {
+                ws.close();
+            }
+            
+            ws = new WebSocket('ws://localhost:8080/ws');
+            
+            ws.onopen = function() {
+                connected = true;
+                log('Connected to server');
+            };
+            
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                log('Received: ' + JSON.stringify(data, null, 2));
+                
+                if (data.type === 'match_found') {
+                    log('Match found! Partner: ' + data.data.partner.Username);
+                } else if (data.type === 'waiting') {
+                    log('Waiting for match...');
+                } else if (data.type === 'text_message') {
+                    log('Partner says: ' + JSON.stringify(data.data));
+                } else if (data.type === 'partner_left') {
+                    log('Partner left the chat');
+                }
+            };
+            
+            ws.onclose = function() {
+                connected = false;
+                log('Disconnected from server');
+            };
+            
+            ws.onerror = function(error) {
+                log('Error: ' + error);
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function findMatch() {
+            if (!connected) {
+                log('Not connected');
+                return;
+            }
+            
+            const username = document.getElementById('username').value;
+            ws.send(JSON.stringify({
+                type: 'find_match',
+                data: { username: username }
+            }));
+        }
+
+        function sendMessage() {
+            if (!connected) {
+                log('Not connected');
+                return;
+            }
+            
+            const input = document.getElementById('messageInput');
+            const message = input.value;
+            if (message) {
+                ws.send(JSON.stringify({
+                    type: 'text_message',
+                    data: { message: message }
+                }));
+                log('You: ' + message);
+                input.value = '';
+            }
+        }
+
+        function nextChat() {
+            if (!connected) {
+                log('Not connected');
+                return;
+            }
+            
+            ws.send(JSON.stringify({
+                type: 'next_chat'
+            }));
+        }
+
+        // Send message on Enter key
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
