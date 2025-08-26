@@ -29,6 +29,11 @@ func main() {
 		w.Write([]byte("Server is running!"))
 	})
 
+	// Serve the video chat client
+	http.HandleFunc("/video", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "./video_chat_client.html")
+	})
+
 	// Root endpoint (for testing)
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`
