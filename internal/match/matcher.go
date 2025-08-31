@@ -166,3 +166,13 @@ func (mm *MatchMaker) GetPartner(user User) *User {
 
 	return &partner
 }
+
+func (mm *MatchMaker) GetCounts() (int, int) {
+	mm.mutex.RLock()
+	defer mm.mutex.RUnlock()
+
+	waitingCount := len(mm.waitingQueue)
+	activePairsCount := len(mm.activePairs) / 2
+
+	return waitingCount, activePairsCount
+}

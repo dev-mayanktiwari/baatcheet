@@ -206,3 +206,19 @@ func (h *Hub) unmarshalMessageData(data interface{}, target interface{}) error {
 	}
 	return json.Unmarshal(jsonData, target)
 }
+
+// GetStats returns server statistics as JSON
+func (h *Hub) GetStats() string {
+	totalClients := len(h.clients)
+	waitingClients, activePairs := h.matchMaker.GetCounts()
+	
+	stats := map[string]interface{}{
+		"total_clients":   totalClients,
+		"waiting_clients": waitingClients,
+		"active_pairs":    activePairs,
+		"server_status":   "running",
+	}
+	
+	jsonData, _ := json.Marshal(stats)
+	return string(jsonData)
+}

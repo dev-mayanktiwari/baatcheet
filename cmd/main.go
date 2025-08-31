@@ -14,20 +14,45 @@ func main() {
 	// Start the hub in a separate goroutine
 	go hub.Run()
 
+	// CORS middleware for Next.js frontend
+	corsHandler := func(handler http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+			
+			if r.Method == "OPTIONS" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			
+			handler(w, r)
+		}
+	}
+
 	// Set up HTTP routes
-	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/ws", corsHandler(func(w http.ResponseWriter, r *http.Request) {
 		websocket.HandleWebSocket(hub, w, r)
-	})
+	}))
 
 	// Serve static files (for your React frontend later)
 	http.Handle("/static/", http.StripPrefix("/static/",
 		http.FileServer(http.Dir("./web/static/"))))
 
 	// Basic health check endpoint
-	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/health", corsHandler(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("Server is running!"))
-	})
+		w.Write([]byte(`{"status": "running", "message": "Server is running!"}`))
+	}))
+
+	// Stats endpoint for frontend
+	http.HandleFunc("/api/stats", corsHandler(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		stats := hub.GetStats()
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(stats))
+	}))
 
 	// Serve the video chat client
 	http.HandleFunc("/video", func(w http.ResponseWriter, r *http.Request) {

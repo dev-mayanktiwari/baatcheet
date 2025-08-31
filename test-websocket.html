@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 600px; margin: 0 auto; }
+        .messages { border: 1px solid #ccc; height: 300px; padding: 10px; overflow-y: scroll; margin: 10px 0; }
+        input, button { padding: 8px; margin: 5px; }
+        .status { padding: 10px; border-radius: 4px; margin: 10px 0; }
+        .connected { background-color: #d4edda; color: #155724; }
+        .disconnected { background-color: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>WebSocket Test for BaatCheat</h1>
+        
+        <div id="status" class="status disconnected">Disconnected</div>
+        
+        <div>
+            <input type="text" id="username" placeholder="Enter username" value="TestUser">
+            <button onclick="findMatch()">Find Match</button>
+            <button onclick="disconnect()">Disconnect</button>
+        </div>
+        
+        <div>
+            <input type="text" id="messageInput" placeholder="Type a message...">
+            <button onclick="sendMessage()">Send Message</button>
+        </div>
+        
+        <div id="messages" class="messages"></div>
+    </div>
+
+    <script>
+        let ws = null;
+        let connected = false;
+
+        function connect() {
+            if (ws) return;
+            
+            ws = new WebSocket('ws://localhost:8080/ws');
+            
+            ws.onopen = function() {
+                connected = true;
+                updateStatus('Connected', 'connected');
+                log('WebSocket connected');
+            };
+            
+            ws.onmessage = function(event) {
+                const message = JSON.parse(event.data);
+                log('Received: ' + JSON.stringify(message, null, 2));
+            };
+            
+            ws.onclose = function(event) {
+                connected = false;
+                updateStatus('Disconnected', 'disconnected');
+                log('WebSocket disconnected: ' + event.code + ' ' + event.reason);
+                ws = null;
+            };
+            
+            ws.onerror = function(error) {
+                log('WebSocket error: ' + error);
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+            }
+        }
+
+        function findMatch() {
+            if (!connected) {
+                connect();
+                setTimeout(() => {
+                    if (connected) findMatch();
+                }, 1000);
+                return;
+            }
+            
+            const username = document.getElementById('username').value;
+            if (!username) {
+                alert('Please enter a username');
+                return;
+            }
+            
+            const message = {
+                type: 'find_match',
+                data: { username: username }
+            };
+            
+            ws.send(JSON.stringify(message));
+            log('Sent: ' + JSON.stringify(message));
+        }
+
+        function sendMessage() {
+            if (!connected) {
+                alert('Not connected');
+                return;
+            }
+            
+            const messageText = document.getElementById('messageInput').value;
+            if (!messageText.trim()) return;
+            
+            const message = {
+                type: 'text_message',
+                data: { message: messageText }
+            };
+            
+            ws.send(JSON.stringify(message));
+            log('Sent: ' + JSON.stringify(message));
+            document.getElementById('messageInput').value = '';
+        }
+
+        function updateStatus(text, className) {
+            const status = document.getElementById('status');
+            status.textContent = text;
+            status.className = 'status ' + className;
+        }
+
+        function log(message) {
+            const messages = document.getElementById('messages');
+            const div = document.createElement('div');
+            div.textContent = new Date().toLocaleTimeString() + ': ' + message;
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        // Auto-connect on load
+        connect();
+
+        // Allow Enter key to send messages
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
