@@ -15,16 +15,35 @@ const Index = () => {
     connectionStatus,
     messages,
     partner,
-    isWaiting,
+    waiting: isWaiting,
     findMatch,
     sendTextMessage,
     nextChat,
     disconnect,
+    sendRTCOffer,
+    sendRTCAnswer,
+    sendICECandidate,
   } = useWebsocket(
     import.meta.env.DEV
       ? "ws://localhost:8080/ws"
       : "wss://your-production-domain.com/ws"
   );
+
+  // WebRTC handlers
+  const webRTCHandlers = {
+    onOffer: (offer: RTCSessionDescriptionInit) => {
+      console.log("Sending RTC offer via WebSocket");
+      sendRTCOffer(offer);
+    },
+    onAnswer: (answer: RTCSessionDescriptionInit) => {
+      console.log("Sending RTC answer via WebSocket");
+      sendRTCAnswer(answer);
+    },
+    onIceCandidate: (candidate: RTCIceCandidateInit) => {
+      console.log("Sending ICE candidate via WebSocket");
+      sendICECandidate(candidate as RTCIceCandidate);
+    },
+  };
 
   useEffect(() => {
     if (connectionStatus === "error") {
@@ -36,7 +55,7 @@ const Index = () => {
         description: "Successfully connected to chat server.",
       });
     }
-  }, [connectionStatus, toast, appState]);
+  }, [connectionStatus, appState]);
 
   useEffect(() => {
     if (isWaiting && !waitingStartTime) {
@@ -53,7 +72,7 @@ const Index = () => {
         description: `Connected with ${partner.Username}. Start chatting!`,
       });
     }
-  }, [partner, isWaiting, toast]);
+  }, [partner, isWaiting]);
 
   const handleStartChat = (enteredUsername: string) => {
     if (connectionStatus !== "connected") {
@@ -110,11 +129,6 @@ const Index = () => {
     });
   };
 
-  const handleStartVideoCall = () => {
-    toast("Video Call", {
-      description: "Starting video call...",
-    });
-  };
 
   if (appState === "username") {
     return (
@@ -134,7 +148,7 @@ const Index = () => {
       onSendMessage={handleSendMessage}
       onNextChat={handleNextChat}
       onEndChat={handleEndChat}
-      onStartVideoCall={handleStartVideoCall}
+      webRTCHandlers={webRTCHandlers}
       waitingStartTime={waitingStartTime}
     />
   );

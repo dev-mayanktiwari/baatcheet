@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -12,66 +13,46 @@ import {
   Minimize2,
 } from "lucide-react";
 import type { Partner } from "@/hooks/useWebSocket";
-import { useWebRTC } from "@/hooks/useWebRTC";
+import type { WebRTCState } from "@/hooks/useWebRTC";
 
 interface VideoCallProps {
   partner: Partner;
   onClose: () => void;
+  webRTCState: WebRTCState;
+  localVideoRef: RefObject<HTMLVideoElement | null>;
+  remoteVideoRef: RefObject<HTMLVideoElement | null>;
+  onToggleVideo: () => void;
+  onToggleAudio: () => void;
+  onEndCall: () => void;
 }
 
-export const VideoCall = ({ partner, onClose }: VideoCallProps) => {
+export const VideoCall = ({ 
+  partner, 
+  onClose, 
+  webRTCState, 
+  localVideoRef, 
+  remoteVideoRef, 
+  onToggleVideo, 
+  onToggleAudio, 
+  onEndCall 
+}: VideoCallProps) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [callStatus, setCallStatus] = useState<
     "calling" | "connected" | "failed"
   >("calling");
 
-  const {
-    state,
-    localVideoRef,
-    remoteVideoRef,
-    startCall,
-    endCall,
-    toggleVideo,
-    toggleAudio,
-  } = useWebRTC(
-    (offer) => {
-      // Handle WebRTC offer - send to partner via WebSocket
-      console.log("Sending offer:", offer);
-    },
-    (answer) => {
-      // Handle WebRTC answer - send to partner via WebSocket
-      console.log("Sending answer:", answer);
-    },
-    (candidate) => {
-      // Handle ICE candidate - send to partner via WebSocket
-      console.log("Sending ICE candidate:", candidate);
-    }
-  );
-
-  useEffect(() => {
-    // Start the call when component mounts
-    startCall().catch((error) => {
-      console.error("Failed to start call:", error);
-      setCallStatus("failed");
-    });
-
-    // Cleanup on unmount
-    return () => {
-      endCall();
-    };
-  }, [startCall, endCall]);
 
   useEffect(() => {
     // Update call status based on connection state
-    if (state.connectionState === "connected") {
+    if (webRTCState.connectionState === "connected") {
       setCallStatus("connected");
-    } else if (state.connectionState === "failed") {
+    } else if (webRTCState.connectionState === "failed") {
       setCallStatus("failed");
     }
-  }, [state.connectionState]);
+  }, [webRTCState.connectionState]);
 
   const handleEndCall = () => {
-    endCall();
+    onEndCall();
     onClose();
   };
 
@@ -154,7 +135,7 @@ export const VideoCall = ({ partner, onClose }: VideoCallProps) => {
               muted
               className="w-full h-full object-cover"
             />
-            {!state.isVideoEnabled && (
+            {!webRTCState.isVideoEnabled && (
               <div className="absolute inset-0 bg-gray-800 flex items-center justify-center">
                 <VideoOff className="w-8 h-8 text-gray-400" />
               </div>
@@ -191,7 +172,7 @@ export const VideoCall = ({ partner, onClose }: VideoCallProps) => {
           )}
 
           {/* No Remote Video Placeholder */}
-          {!state.remoteStream && callStatus === "connected" && (
+          {!webRTCState.remoteStream && callStatus === "connected" && (
             <div className="absolute inset-0 bg-gray-800 flex items-center justify-center">
               <div className="text-center text-gray-400">
                 <Video className="w-16 h-16 mx-auto mb-4" />
@@ -204,12 +185,12 @@ export const VideoCall = ({ partner, onClose }: VideoCallProps) => {
         {/* Controls */}
         <div className="flex items-center justify-center gap-4 p-6 bg-card/50 backdrop-blur">
           <Button
-            onClick={toggleAudio}
+            onClick={onToggleAudio}
             size="lg"
-            variant={state.isAudioEnabled ? "outline" : "destructive"}
+            variant={webRTCState.isAudioEnabled ? "outline" : "destructive"}
             className="rounded-full w-12 h-12 p-0"
           >
-            {state.isAudioEnabled ? (
+            {webRTCState.isAudioEnabled ? (
               <Mic className="w-5 h-5" />
             ) : (
               <MicOff className="w-5 h-5" />
@@ -217,12 +198,12 @@ export const VideoCall = ({ partner, onClose }: VideoCallProps) => {
           </Button>
 
           <Button
-            onClick={toggleVideo}
+            onClick={onToggleVideo}
             size="lg"
-            variant={state.isVideoEnabled ? "outline" : "destructive"}
+            variant={webRTCState.isVideoEnabled ? "outline" : "destructive"}
             className="rounded-full w-12 h-12 p-0"
           >
-            {state.isVideoEnabled ? (
+            {webRTCState.isVideoEnabled ? (
               <Video className="w-5 h-5" />
             ) : (
               <VideoOff className="w-5 h-5" />

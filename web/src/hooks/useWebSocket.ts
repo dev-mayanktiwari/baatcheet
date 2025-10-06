@@ -22,7 +22,7 @@ export type ConnectionStatus =
 export const useWebsocket = (url: string) => {
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("disconnected");
-  const [messasges, setMessages] = useState<WebSocketMessage[]>([]);
+  const [messages, setMessages] = useState<WebSocketMessage[]>([]);
   const [partner, setPartner] = useState<Partner | null>(null);
   const [waiting, setWaiting] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
@@ -53,20 +53,36 @@ export const useWebsocket = (url: string) => {
 
           switch (message.type) {
             case "match_found":
+              console.log("🎉 Match found with:", message.data.partner);
               setPartner(message.data.partner);
+              setWaiting(false); // Explicitly stop waiting when match is found
               break;
             case "waiting":
+              console.log("⏳ Waiting for match...");
               setWaiting(true);
               setPartner(null);
               break;
             case "partner_left":
+              console.log("👋 Partner left");
               setPartner(null);
               setWaiting(false);
               setMessages([]);
               break;
-            case "text_message":
-              setMessages((prev) => [...prev, message]);
+            case "rtc_offer":
+            case "rtc_answer":
+            case "ice_candidate":
+              // Add these to messages so they can be handled by the component
+              setMessages((prev) => [...prev, { ...message, from: "partner" }]);
               break;
+            case "text_message": {
+              // Mark incoming messages as from partner, not self
+              const incomingMessage = {
+                ...message,
+                from: "partner"
+              };
+              setMessages((prev) => [...prev, incomingMessage]);
+              break;
+            }
             default:
               setMessages((prev) => [...prev, message]);
           }
@@ -75,7 +91,6 @@ export const useWebsocket = (url: string) => {
         }
       };
 
-      // @ts-ignore
       wsRef.current.onclose = (event) => {
         console.log("WebSocket closed", event.code, event.reason);
         setConnectionStatus("disconnected");
@@ -94,7 +109,6 @@ export const useWebsocket = (url: string) => {
         }
       };
 
-      // @ts-ignore
       wsRef.current.onerror = (error) => {
         console.error("WebSocket error:", error);
         setConnectionStatus("error");
@@ -135,8 +149,10 @@ export const useWebsocket = (url: string) => {
   }, []);
 
   const findMatch = useCallback((username: string) => {
+    console.log("🔍 Finding match for:", username);
+    setWaiting(true); // Start waiting immediately
     return sendMessage("find_match", { username });
-  }, []);
+  }, [sendMessage]);
 
   const sendTextMessage = useCallback(
     (message: string) => {
@@ -156,11 +172,12 @@ export const useWebsocket = (url: string) => {
   );
 
   const nextChat = useCallback(() => {
+    console.log("⏭️ Moving to next chat");
     setPartner(null);
     setMessages([]);
     setWaiting(false);
     return sendMessage("next_chat");
-  }, [sendMessage]);
+  }, [sendMessage, setPartner, setMessages, setWaiting]);
 
   const sendRTCOffer = useCallback(
     (offer: RTCSessionDescriptionInit) => {
@@ -206,7 +223,7 @@ export const useWebsocket = (url: string) => {
 
   return {
     connectionStatus,
-    messasges,
+    messages,
     partner,
     waiting,
     connect,
